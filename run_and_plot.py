@@ -3,9 +3,8 @@ import re
 import statistics
 import os
 
-# --- Ρυθμίσεις Πειραμάτων ---
+
 EXECUTABLE = "./spmv_omp"
-# Μπορείς να αλλάξεις τις τιμές εδώ ανάλογα με το πόσο χρόνο έχεις
 N_VALUES = [2000, 5000]          
 SPARSITY_VALUES = [0.1, 0.9, 0.99] 
 THREAD_VALUES = [1, 2, 4, 8] 
@@ -25,7 +24,7 @@ def compile_code():
         exit(1)
 
 def parse_output(output_str):
-    # Εξαγωγή χρόνων από το output της C
+    # Εξαγωγή χρόνων
     constr = re.search(r"CSR_Construction_Time:\s+(\d+\.\d+)", output_str)
     csr_mult = re.search(r"CSR_Multiplication_Time:\s+(\d+\.\d+)", output_str)
     dense_mult = re.search(r"Dense_Multiplication_Time:\s+(\d+\.\d+)", output_str)
@@ -77,11 +76,9 @@ def save_to_csv():
     filename = "results.csv"
     print(f"Saving results to {filename}...")
     with open(filename, "w") as f:
-        # Header του CSV
         f.write("N,Sparsity,Threads,CSR_Construction_Time,CSR_Multiplication_Time,Dense_Multiplication_Time\n")
         
         for r in results:
-            # Χρησιμοποιούμε .6f για 6 δεκαδικά ψηφία ακρίβειας
             line = f"{r['N']},{r['Sparsity']},{r['Threads']},{r['CSR_Constr']:.6f},{r['CSR_Mult']:.6f},{r['Dense_Mult']:.6f}\n"
             f.write(line)
     
