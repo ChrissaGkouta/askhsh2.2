@@ -3,7 +3,7 @@
 #include <omp.h>
 #include <time.h>
 
-// Βοηθητική συνάρτηση για ανταλλαγή δεικτών (για τις επαναλήψεις)
+//  συνάρτηση για ανταλλαγή δεικτών 
 void swap_pointers(double **a, double **b) {
     double *temp = *a;
     *a = *b;
@@ -16,15 +16,15 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    int N = atoi(argv[1]);              // Διαστάσεις πίνακα (NxN)
-    double sparsity = atof(argv[2]);    // Ποσοστό μηδενικών (π.χ. 0.9 για 90%)
+    int N = atoi(argv[1]);              // Διαστάσεις πίνακα 
+    double sparsity = atof(argv[2]);    // Ποσοστό μηδενικών 
     int iterations = atoi(argv[3]);     // Αριθμός επαναλήψεων
     int n_threads = atoi(argv[4]);      // Αριθμός νημάτων
 
     omp_set_num_threads(n_threads);
 
-    // 1. Δέσμευση και Αρχικοποίηση Πυκνού Πίνακα και Διανυσμάτων
-    // (Δεν μετράμε χρόνο εδώ, όπως ζητήθηκε)
+    //Δέσμευση και Αρχικοποίηση Πυκνού Πίνακα και Διανυσμάτων
+    
     double *matrix = (double *)malloc(N * N * sizeof(double));
     double *vector = (double *)malloc(N * sizeof(double));
     double *result = (double *)malloc(N * sizeof(double));
@@ -32,7 +32,6 @@ int main(int argc, char *argv[]) {
 
     srand(time(NULL));
 
-    // Γέμισμα με τυχαίες τιμές βάσει sparsity
     #pragma omp parallel for
     for (int i = 0; i < N * N; i++) {
         double r = (double)rand() / RAND_MAX;
@@ -50,18 +49,13 @@ int main(int argc, char *argv[]) {
         result_dense[i] = 0.0;
     }
 
-    // -----------------------------------------------------------
-    // 2. Κατασκευή CSR (Parallel) - Μέτρηση Χρόνου
-    // -----------------------------------------------------------
     int *csr_row_ptr = (int *)malloc((N + 1) * sizeof(int));
     double *csr_val;
     int *csr_col;
-    int nnz = 0; // Number of Non-Zeros
+    int nnz = 0; 
 
     double start_csr_construct = omp_get_wtime();
 
-    // Βήμα Α: Υπολογισμός μη-μηδενικών ανά γραμμή (Parallel)
-    // Χρησιμοποιούμε έναν προσωρινό πίνακα για να αποφύγουμε race conditions στο row_ptr αρχικά
     #pragma omp parallel for
     for (int i = 0; i < N; i++) {
         int row_count = 0;
@@ -70,22 +64,18 @@ int main(int argc, char *argv[]) {
                 row_count++;
             }
         }
-        csr_row_ptr[i+1] = row_count; // Αποθηκεύουμε προσωρινά το count στη θέση i+1
+        csr_row_ptr[i+1] = row_count; 
     }
-
-    // Βήμα Β: Prefix Sum (Serial - συνήθως γρήγορο, ή Parallel Scan)
-    // Το row_ptr[0] είναι πάντα 0.
     csr_row_ptr[0] = 0;
     for (int i = 0; i < N; i++) {
         csr_row_ptr[i+1] += csr_row_ptr[i];
     }
     nnz = csr_row_ptr[N];
 
-    // Δέσμευση μνήμης για val και col βάσει του συνολικού NNZ
+    // Δέσμευση μνήμης
     csr_val = (double *)malloc(nnz * sizeof(double));
     csr_col = (int *)malloc(nnz * sizeof(int));
 
-    // Βήμα Γ: Γέμισμα των csr_val και csr_col (Parallel)
     #pragma omp parallel for
     for (int i = 0; i < N; i++) {
         int row_start = csr_row_ptr[i];
@@ -103,11 +93,6 @@ int main(int argc, char *argv[]) {
     double end_csr_construct = omp_get_wtime();
     printf("CSR_Construction_Time: %f\n", end_csr_construct - start_csr_construct);
 
-
-    // -----------------------------------------------------------
-    // 3. CSR Πολλαπλασιασμός (Parallel) - Μέτρηση Χρόνου
-    // -----------------------------------------------------------
-    // Χρειαζόμαστε αντίγραφο του αρχικού vector γιατί θα αλλάζει σε κάθε επανάληψη
     double *vec_curr = (double *)malloc(N * sizeof(double));
     double *res_curr = (double *)malloc(N * sizeof(double));
     
@@ -127,18 +112,12 @@ int main(int argc, char *argv[]) {
             }
             res_curr[i] = sum;
         }
-        // Το αποτέλεσμα γίνεται είσοδος για την επόμενη
         swap_pointers(&vec_curr, &res_curr);
     }
 
     double end_csr_mult = omp_get_wtime();
     printf("CSR_Multiplication_Time: %f\n", end_csr_mult - start_csr_mult);
 
-
-    // -----------------------------------------------------------
-    // 4. Dense Πολλαπλασιασμός (Parallel) - Μέτρηση Χρόνου
-    // -----------------------------------------------------------
-    // Επαναφορά του vector στην αρχική κατάσταση
     #pragma omp parallel for
     for(int i=0; i<N; i++) vec_curr[i] = vector[i];
 
